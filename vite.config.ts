@@ -33,7 +33,9 @@ export default defineConfig({
     proxy: {
       '/api': {
         target: 'http://localhost:8080',
-        changeOrigin: true,
+        // Keep the browser's Host (localhost:5173): the API's POST guard (lib/matchReview/reviewRequestGuard.js)
+        // refuses a request whose Origin host is not its Host, so rewriting Host to :8080 made every POST a 403.
+        changeOrigin: false,
         secure: false,
       }
     }
