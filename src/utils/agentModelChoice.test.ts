@@ -45,43 +45,63 @@ const until = async (f: () => Promise<any>, ok: (v: any) => boolean) => { let v:
 const reviews = (w: ReturnType<typeof world>) => [...w.blobs.keys()].filter((k) => k.endsWith('.review.json')).sort();
 
 describe('the models a reader can choose', () => {
-  it('only DeepSeek 4.1 Flash is in the built-in catalog', () => {
-    expect(AGENT_MODEL_IDS).toEqual(['deepseek-flash']);
+  it('the built-in catalog is DeepSeek 4.1 Flash (the default) and Gemini 4 Hydrogen', () => {
+    expect(AGENT_MODEL_IDS).toEqual(['deepseek-flash', 'gemini-4-hydrogen']);
     expect(DEFAULT_AGENT_MODEL).toBe('deepseek-flash');
     for (const m of AGENT_MODELS) expect(Object.keys(m).sort()).toEqual(['id', 'label', 'minutes']);
-    expect([modelMinutes('deepseek-flash'), modelMinutes('kimi-k3.1-pro'), modelMinutes('glm-5.3-flash'), modelMinutes('nope')]).toEqual([[2, 3], null, null, null]);
-    expect(AGENT_MODEL_IDS.map((id) => modelWait(id, 'zh'))).toEqual(['约 2–3 分钟']);
-    expect(AGENT_MODEL_IDS.map((id) => modelWait(id, 'en'))).toEqual(['about 2–3 minutes']);
+    // Gemini is not timed yet: no wait is told and it gets the longer limit.
+    expect([modelMinutes('deepseek-flash'), modelMinutes('gemini-4-hydrogen'), modelMinutes('kimi-k3.1-pro'), modelMinutes('glm-5.3-flash'), modelMinutes('nope')]).toEqual([[2, 3], null, null, null, null]);
+    expect(AGENT_MODEL_IDS.map((id) => modelWait(id, 'zh'))).toEqual(['约 2–3 分钟', null]);
+    expect(AGENT_MODEL_IDS.map((id) => modelWait(id, 'en'))).toEqual(['about 2–3 minutes', null]);
     expect(modelWait('nope', 'en')).toBeNull();
     for (const m of AGENT_MODELS) if (m.minutes) expect(m.minutes[0] <= m.minutes[1] && m.minutes[0] > 0).toBe(true);
-    expect(AGENT_MODEL_IDS.map((id) => [id, writesSlowly(id)])).toEqual([['deepseek-flash', false]]);
+    expect(AGENT_MODEL_IDS.map((id) => [id, writesSlowly(id)])).toEqual([['deepseek-flash', false], ['gemini-4-hydrogen', true]]);
     expect(writesSlowly('nope')).toBe(true);
-    expect([modelId('deepseek-flash'), modelId('glm-5.3'), modelId('kimi-k3.1-pro'), modelId('gpt'), modelId(''), modelId(null), modelId(['deepseek-flash']), modelId('__proto__')]).toEqual(['deepseek-flash', null, null, null, null, null, null, null]);
-    expect([modelLabel('deepseek-flash'), modelLabel('nope')]).toEqual(['DeepSeek 4.1 Flash', 'nope']);
+    expect([modelId('deepseek-flash'), modelId('gemini-4-hydrogen'), modelId('gemini-4-argon'), modelId('glm-5.3'), modelId('kimi-k3.1-pro'), modelId('gpt'), modelId(''), modelId(null), modelId(['deepseek-flash']), modelId('__proto__')]).toEqual(['deepseek-flash', 'gemini-4-hydrogen', null, null, null, null, null, null, null, null]);
+    expect([modelLabel('deepseek-flash'), modelLabel('gemini-4-hydrogen'), modelLabel('nope')]).toEqual(['DeepSeek 4.1 Flash', 'Gemini 4 Hydrogen', 'nope']);
   });
 });
 
 describe('which models a server offers', () => {
   const all = { DEEPSEEK_API_KEY: 'sk-d', KIMI_API_KEY: 'sk-kimi-k', GLM_API_KEY: 'g.h' };
-  it('only offers DeepSeek when DEEPSEEK_API_KEY is set, ignoring GLM/Kimi keys and AGENT_MODELS', () => {
+  const noGemini = { id: 'gemini-4-hydrogen', error: 'missing_key', needs: 'GEMINI_API_KEY' };
+  const noDeepSeek = { id: 'deepseek-flash', error: 'missing_key', needs: 'DEEPSEEK_API_KEY' };
+  it('offers each model whose key is set, DeepSeek as the default, ignoring GLM/Kimi keys and AGENT_MODELS', () => {
     const offer = agentModels(all);
     expect(offer.models.map((m) => m.id)).toEqual(['deepseek-flash']);
     expect(offer.default).toBe('deepseek-flash');
-    expect(offer.skipped).toEqual([]);
-    // Without DEEPSEEK_API_KEY, nothing is offered even if GLM/Kimi keys are present.
-    const noDs = agentModels({ GLM_API_KEY: 'g.h', KIMI_API_KEY: 'sk-kimi-k' });
+    expect(offer.skipped).toEqual([noGemini]);
+    // With both keys both are offered, and DeepSeek stays the default.
+    const both = agentModels({ ...all, GEMINI_API_KEY: 'AQ.gemini-key' });
+    expect(both.models.map((m) => m.id)).toEqual(['deepseek-flash', 'gemini-4-hydrogen']);
+    expect(both.default).toBe('deepseek-flash');
+    expect(both.skipped).toEqual([]);
+    // Gemini alone: it is the only model, so it is the default.
+    const geminiOnly = agentModels({ GEMINI_API_KEY: 'AQ.gemini-key' });
+    expect(geminiOnly.models.map((m) => m.id)).toEqual(['gemini-4-hydrogen']);
+    expect(geminiOnly.default).toBe('gemini-4-hydrogen');
+    expect(geminiOnly.skipped).toEqual([noDeepSeek]);
+    // Neither key: nothing is offered even if GLM/Kimi keys are present; a blank Gemini key is no key.
+    const noDs = agentModels({ GLM_API_KEY: 'g.h', KIMI_API_KEY: 'sk-kimi-k', GEMINI_API_KEY: '  ' });
     expect(noDs.models).toEqual([]);
     expect(noDs.default).toBeNull();
-    expect(noDs.skipped).toEqual([{ id: 'deepseek-flash', error: 'missing_key', needs: 'DEEPSEEK_API_KEY' }]);
-    expect(agentModels({})).toEqual({ default: null, models: [], skipped: [{ id: 'deepseek-flash', error: 'missing_key', needs: 'DEEPSEEK_API_KEY' }] });
+    expect(noDs.skipped).toEqual([noDeepSeek, noGemini]);
+    expect(agentModels({})).toEqual({ default: null, models: [], skipped: [noDeepSeek, noGemini] });
     const withEnv = agentModels({ ...all, AGENT_MODELS: 'glm-5.4, kimi-k3.1-pro, deepseek-flash' });
     expect(withEnv.models.map((m) => m.id)).toEqual(['deepseek-flash']);
   });
 
-  it('only deepseek-flash is resolved; non-DeepSeek ids and providers are rejected', () => {
+  it('gemini-4-hydrogen goes to Google\'s OpenAI-compatible endpoint with no DeepSeek thinking switch', () => {
+    const g = agentModel('gemini-4-hydrogen', { ...all, GEMINI_API_KEY: ' AQ.gemini-key ', DEEP_REVIEW_THINKING: 'disabled' });
+    expect(g).toEqual({ ok: true, id: 'gemini-4-hydrogen', provider: 'gemini', baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/', apiKey: 'AQ.gemini-key', model: 'gemini-4-hydrogen', thinking: 'enabled', extraBody: {} });
+    expect(agentModel('gemini-4-hydrogen', all)).toEqual({ ok: false, error: 'missing_key', needs: 'GEMINI_API_KEY' });
+    expect(deepReviewProvider('gemini', { GEMINI_API_KEY: 'k-gemini' })).toMatchObject({ ok: true, provider: 'gemini', model: 'gemini-4-hydrogen' });
+  });
+
+  it('deepseek-flash resolves; ids and providers outside the catalog are rejected', () => {
     expect(agentModel('deepseek-flash', all)).toMatchObject({ ok: true, id: 'deepseek-flash', baseURL: 'https://api.deepseek.com', model: 'deepseek-flash', apiKey: 'sk-d' });
     expect((agentModel('deepseek-flash', { ...all, DEEP_REVIEW_THINKING: 'disabled' }) as any).extraBody).toEqual({ thinking: { type: 'disabled' } });
-    for (const id of ['kimi-k3.1-pro', 'glm-5.3-flash', 'glm-5.3', 'glm-5.4', 'gpt-9', 'constructor']) {
+    for (const id of ['kimi-k3.1-pro', 'glm-5.3-flash', 'glm-5.3', 'glm-5.4', 'gpt-9', 'gemini-4-argon', 'constructor']) {
       expect(agentModel(id, all)).toEqual({ ok: false, error: 'unknown_provider' });
     }
     expect(deepReviewProvider('glm', all)).toEqual({ ok: false, error: 'unknown_provider' });

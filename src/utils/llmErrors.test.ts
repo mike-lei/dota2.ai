@@ -42,6 +42,14 @@ describe('redactSecrets', () => {
     expect(out).toContain('[REDACTED]');
   });
 
+  it('redacts Google AQ.… keys, but not ordinary words that start with AQ', () => {
+    const MOCK_AQ_KEY = 'AQ.Mock0000-not-a-real-key_abcdefghijkl'; // mock shape only
+    const out = redactSecrets(`Gemini rejected ${MOCK_AQ_KEY} (key invalid)`);
+    expect(out).not.toContain('Mock0000-not-a-real-key');
+    expect(out).toContain('[REDACTED]');
+    expect(redactSecrets('AQ.5 is a section number')).toBe('AQ.5 is a section number');
+  });
+
   it('covers every shape the global console redaction relies on (Bearer sk-…, bare sk-…, api_key=/key= params, Authorization headers)', () => {
     const QA_FAKE_KEY = 'sk-qa-fake-ABCD1234'; // mock shape only, never a real key
     expect(redactSecrets(`Bearer ${QA_FAKE_KEY}`)).not.toContain('ABCD1234');
