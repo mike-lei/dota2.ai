@@ -3,7 +3,7 @@
  * Run the deep-review agent on a match trace and print the verified review.
  *
  *   node scripts/deep-review.mjs <trace.json.gz> --hero <hero> [--lang en|zh]
- *                                [--provider deepseek] [--match <match.json>]
+ *                                [--provider deepseek|gemini] [--match <match.json>]
  *                                [--out <file.json>] [--steps]
  *
  * <trace.json.gz> comes from scripts/build-trace.mjs. --match adds the
@@ -13,20 +13,21 @@
  *
  * Model (--provider, default deepseek): DeepSeek through DEEPSEEK_API_KEY
  * (DEEPSEEK_MODEL, default deepseek-flash). Thinking is on;
- * DEEP_REVIEW_THINKING=disabled turns it off. Keys are read from the
- * environment only.
+ * DEEP_REVIEW_THINKING=disabled turns it off. --provider gemini: Gemini 4
+ * Hydrogen through GEMINI_API_KEY. Keys are read from the environment only.
  * Exit status: 0 review written · 2 usage · 3 no API key or unreadable input ·
  * 4 the model produced no verifiable review.
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
+import { pathToFileURL } from 'node:url';
 import OpenAI from 'openai';
 import { DEEP_REVIEW_PROVIDERS, deepReviewProvider } from '../lib/agent/providers.js';
 import { openAiCompatible } from '../lib/agent/loop.js';
 import { runDeepReview } from '../lib/agent/deepReview.js';
 import { linkHeroNames } from '../packages/review-engine/src/trace/build.js';
 
-const USAGE = 'Usage: node scripts/deep-review.mjs <trace.json.gz> --hero <hero> [--lang en|zh] [--provider deepseek] [--match <match.json>] [--out <file.json>] [--steps]';
+const USAGE = 'Usage: node scripts/deep-review.mjs <trace.json.gz> --hero <hero> [--lang en|zh] [--provider deepseek|gemini] [--match <match.json>] [--out <file.json>] [--steps]';
 
 export function parseArgs(argv) {
   const o = { hero: null, lang: 'en', provider: 'deepseek', match: null, out: null, steps: false }; const rest = [];
@@ -61,4 +62,5 @@ async function main(argv) {
   return result.status === 'ok' ? 0 : result.status === 'unknown_hero' ? 2 : 4;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) process.exitCode = await main(process.argv.slice(2));
+// pathToFileURL: a bare `file://${argv[1]}` never matches on Windows (F:\… vs file:///F:/…), so the script did nothing there.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = await main(process.argv.slice(2));

@@ -303,6 +303,39 @@ describe('openAiCompatible', () => {
     expect(r.messages.at(-1)).toEqual({ role: 'assistant', content: 'done' });
   });
 
+  it('a Gemini thought signature goes back on its own tool call, unchanged (the next request is refused without it)', async () => {
+    const sig = { google: { thought_signature: 'EvABCg==' } };
+    const replies = [
+      { choices: [{ message: { content: null, tool_calls: [{ id: 't1', type: 'function', extra_content: sig, function: { name: 'lookup', arguments: '{"q":1}' } }, { id: 't2', type: 'function', function: { name: 'lookup', arguments: '{"q":2}' } }] } }] },
+      { choices: [{ message: { content: 'done' } }] },
+    ];
+    let i = 0;
+    const create = vi.fn(async (_body: any) => replies[i++]);
+    const complete = openAiCompatible({ client: { chat: { completions: { create } } }, model: 'gemini-4-hydrogen' });
+    const r = await runAgent({ complete, system: 's', messages: [{ role: 'user', content: 'u' }], tools, runTool: async () => ({ ok: 1 }) });
+    expect(r.text).toBe('done');
+    const second = (create.mock.calls[1] as any[])[0].messages;
+    expect(second[2].tool_calls).toEqual([
+      { id: 't1', type: 'function', function: { name: 'lookup', arguments: '{"q":1}' }, extra_content: sig },
+      // A call that came without one gets none: nothing is made up.
+      { id: 't2', type: 'function', function: { name: 'lookup', arguments: '{"q":2}' } },
+    ]);
+  });
+
+  it('a streamed tool call keeps its thought signature; a malformed one is dropped', async () => {
+    const sig = { google: { thought_signature: 'EvABCg==' } };
+    async function* stream() {
+      yield { choices: [{ delta: { tool_calls: [{ index: 0, id: 't1', extra_content: sig, function: { name: 'lookup', arguments: '{"q"' } }] } }] };
+      yield { choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: ':1}' } }, { index: 1, id: 't2', extra_content: 'nope', function: { name: 'lookup', arguments: '{}' } }] }, finish_reason: 'tool_calls' }] };
+    }
+    const create = vi.fn(async () => stream());
+    const out = await openAiCompatible({ client: { chat: { completions: { create } } }, model: 'gemini-4-hydrogen' })({ system: 's', messages: [], tools, onDelta: () => {} });
+    expect(out.toolCalls).toEqual([
+      { id: 't1', name: 'lookup', args: { q: 1 }, extra: sig },
+      { id: 't2', name: 'lookup', args: {} },
+    ]);
+  });
+
   it('omits tools when there are none and tolerates an empty reply', async () => {
     const create = vi.fn(async () => ({}));
     const out = await openAiCompatible({ client: { chat: { completions: { create } } }, model: 'm' })({ system: 's', messages: [], tools: [] });
