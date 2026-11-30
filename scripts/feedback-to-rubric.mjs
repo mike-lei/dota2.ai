@@ -11,6 +11,7 @@
  * even when `--overwrite-drafts` is passed.
  */
 import { existsSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DEFAULT_NEGATIVE_REASONS, buildDraftRubricsFromFeedback } from '../lib/agent/feedbackRubric.js';
@@ -140,6 +141,6 @@ async function main(argv) {
   return 0;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
 }

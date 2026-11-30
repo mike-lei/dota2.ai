@@ -24,6 +24,7 @@
  * readable or incomplete --judge run · 4 a drop the sample cannot tell from noise: judge it or run more.
  */
 import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import OpenAI from 'openai';
 import { RUBRIC_SCHEMA, compareSummaries, scoreReview, stabilityOf, summarize } from '../lib/agent/evalReview.js';
@@ -252,4 +253,4 @@ export async function main(argv, deps = {}) {
   return 0;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2)).then((code) => { process.exitCode = code; });

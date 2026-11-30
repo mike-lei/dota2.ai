@@ -29,6 +29,7 @@
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { heroInfo } from '../lib/agent/scoreboard.js';
 import { isMatchParsed } from '../lib/matchReview/matchParse.js';
 import { createGcsBucket } from '../lib/matchReview/replayIngest/gcs.js';
@@ -151,6 +152,6 @@ export async function main(argv = process.argv.slice(2), env = process.env, prin
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === new URL(import.meta.url).pathname) {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exit(await main());
 }

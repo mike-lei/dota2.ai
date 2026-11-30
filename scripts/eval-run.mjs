@@ -26,6 +26,7 @@
  * already holds reviews).
  */
 import { existsSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -92,4 +93,4 @@ async function main(argv) {
   return out.failed.length || out.not_run.length || plan.missing.length ? 1 : 0;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2)).then((code) => { process.exitCode = code; });

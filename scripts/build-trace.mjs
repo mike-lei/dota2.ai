@@ -14,6 +14,7 @@
  * No network. Exit status: 0 written · 2 usage · 4 unreadable extract.
  */
 import { writeFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { buildTraceFromExtract } from '../lib/agent/traceBuild.js';
 
@@ -39,4 +40,4 @@ async function main(argv) {
 }
 function usage() { console.error(USAGE); return 2; }
 
-if (import.meta.url === `file://${process.argv[1]}`) process.exitCode = await main(process.argv.slice(2));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = await main(process.argv.slice(2));
